@@ -1351,23 +1351,28 @@ std::vector<std::uint64_t> PagesOf(std::span<const std::pair<std::uint64_t, std:
     return pages;
 }
 
+struct TrapMarks {
+    std::uint64_t first;
+    std::span<std::uint8_t> pages;
+};
+
+void MarkTrapped(void* context, std::uintptr_t begin, std::uintptr_t end) {
+    const auto& marks = *static_cast<const TrapMarks*>(context);
+    const auto low = std::max<std::uint64_t>(begin, marks.first) & ~static_cast<std::uint64_t>(WritePageBytes - 1);
+    const auto high = std::min<std::uint64_t>(end, marks.first + marks.pages.size() * WritePageBytes);
+    for (auto page = low; page < high; page += WritePageBytes) marks.pages[static_cast<std::size_t>((page - marks.first) / WritePageBytes)] = 1;
+}
+
 std::vector<std::uint8_t> TrappedPages(std::span<const std::uint64_t> pages) {
     std::vector<std::uint8_t> trapped(pages.size(), 0);
 #if defined(__APPLE__) || defined(__linux__) || defined(_WIN32)
     if (!GuestWriteWatch::GuestWriteWatchReadTrapsSet_nid_postfix()) return trapped;
-    std::vector<std::pair<std::uintptr_t, std::uintptr_t>> runs;
     for (std::size_t from = 0; from < pages.size();) {
         auto to = from + 1;
         while (to < pages.size() && pages[to] == pages[to - 1] + WritePageBytes) ++to;
-        GuestWriteWatch::GuestWriteWatchReadTraps_nid_postfix(static_cast<std::uintptr_t>(pages[from]), (to - from) * WritePageBytes, +[](void* context, std::uintptr_t begin, std::uintptr_t end) { static_cast<std::vector<std::pair<std::uintptr_t, std::uintptr_t>>*>(context)->emplace_back(begin, end); }, &runs);
+        TrapMarks marks{pages[from], std::span(trapped).subspan(from, to - from)};
+        GuestWriteWatch::GuestWriteWatchReadTraps_nid_postfix(static_cast<std::uintptr_t>(pages[from]), (to - from) * WritePageBytes, &MarkTrapped, &marks);
         from = to;
-    }
-    if (runs.empty()) return trapped;
-    std::sort(runs.begin(), runs.end());
-    for (std::size_t index = 0; index < pages.size(); ++index) {
-        const auto page = static_cast<std::uintptr_t>(pages[index]);
-        const auto run = std::partition_point(runs.begin(), runs.end(), [&](const auto& candidate) { return candidate.second <= page; });
-        trapped[index] = run != runs.end() && run->first < page + WritePageBytes;
     }
 #endif
     return trapped;
