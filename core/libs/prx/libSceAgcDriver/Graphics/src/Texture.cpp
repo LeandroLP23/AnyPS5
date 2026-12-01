@@ -5825,6 +5825,14 @@ bool LabelTrapsEnabled() {
     }();
     return enabled;
 }
+
+bool LabelTrapsUsable([[maybe_unused]] const Context& context) {
+#ifdef _WIN32
+    return context.readTrapsOverHostPointerImports;
+#else
+    return true;
+#endif
+}
 #endif
 
 void waitForIdlePublish(const char* reason) {
@@ -6551,7 +6559,7 @@ void StorageTexture::StoreReadbackBeforeLabel(const char* reason, VkDevice devic
             auto& pending = Pending();
             std::lock_guard lock(pending.mutex);
             for (auto* texture : pending.textures) {
-                if ((texture->descriptor.tileMode != TextureTileMode::kLinear && texture->guestBytes > SmallStoreBytes) || texture->readTrapped.load(std::memory_order_acquire)) continue;
+                if ((texture->descriptor.tileMode != TextureTileMode::kLinear && texture->guestBytes > SmallStoreBytes) || texture->readTrapped.load(std::memory_order_acquire) || !LabelTrapsUsable(texture->context)) continue;
                 if (auto alive = texture->weak_from_this().lock()) imported.push_back(std::move(alive));
             }
         }
@@ -6569,7 +6577,11 @@ void StorageTexture::StoreReadbackBeforeLabel(const char* reason, VkDevice devic
         auto& pending = Pending();
         std::lock_guard lock(pending.mutex);
 #if defined(__APPLE__) || defined(__linux__) || defined(_WIN32)
+#if defined(__APPLE__)
         const bool trap = LabelTrapsEnabled();
+#else
+        const bool trap = (!imported.empty() || labelTrapsSet.load(std::memory_order_relaxed)) && LabelTrapsEnabled();
+#endif
         if (trap) labelTrapsSet.store(true, std::memory_order_relaxed);
         const auto generation = trap ? GuestWriteWatch::GuestWriteWatchReadTrapGeneration_nid_postfix() : 0;
         auto& spans = pending.labelSpans;
@@ -6647,7 +6659,6 @@ std::size_t StorageTexture::StoreDrawnLinear(const char* reason) {
     std::vector<std::pair<std::uint64_t, std::size_t>> ranges;
 #if defined(__APPLE__) || defined(_WIN32)
     const bool trap = (std::strcmp(reason, "label") == 0 || std::strcmp(reason, "interrupt") == 0) && LabelTrapsEnabled();
-    if (trap) labelTrapsSet.store(true, std::memory_order_relaxed);
     std::vector<std::shared_ptr<StorageTexture>> linear;
 #endif
     {
@@ -6656,7 +6667,7 @@ std::size_t StorageTexture::StoreDrawnLinear(const char* reason) {
             auto* texture = entry.texture;
             if (!texture->dirty) continue;
 #if defined(__APPLE__) || defined(_WIN32)
-            if (trap && texture->descriptor.tileMode == TextureTileMode::kLinear) {
+            if (trap && texture->descriptor.tileMode == TextureTileMode::kLinear && LabelTrapsUsable(texture->context)) {
                 if (auto alive = texture->weak_from_this().lock()) {
                     linear.push_back(std::move(alive));
                     continue;
@@ -6678,6 +6689,7 @@ std::size_t StorageTexture::StoreDrawnLinear(const char* reason) {
     });
     if (!linear.empty()) {
         std::lock_guard lock(pending.mutex);
+        labelTrapsSet.store(true, std::memory_order_relaxed);
         for (const auto& texture : linear) {
             if (!texture->dirty || std::none_of(pending.drawn.begin(), pending.drawn.end(), [&](const auto& entry) { return entry.texture == texture.get(); })) continue;
             if (trapReadsAtLabel(texture.get())) continue;
