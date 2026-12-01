@@ -146,6 +146,7 @@ void CheckTrapped() {
         return trapped;
     };
     Require(GuestWriteWatchTrapReads_nid_postfix(region.Address(1), 2 * Page), "a read-write range was not trapped");
+    Require(GuestWriteWatchReadTrapsSet_nid_postfix(), "a set trap is not reported");
     Require(count() == 2 * Page, "the trapped range was not reported");
     Require(region.ReadFromThread(Page) == Stored, "a read of a trapped page did not see the resolver's store");
     Require(count() == 0, "a resolved range was still reported as trapped");

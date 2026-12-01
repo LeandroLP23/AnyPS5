@@ -592,6 +592,10 @@ public:
         _bypass.store(bypass, std::memory_order_release);
     }
 
+    bool Trapping() const {
+        return _trapping.load(std::memory_order_acquire);
+    }
+
     void Trapped(std::uintptr_t begin, std::uintptr_t end, void (*trapped)(void*, std::uintptr_t, std::uintptr_t), void* context) {
         if (end <= begin || !_trapping.load(std::memory_order_acquire)) return;
         std::vector<std::pair<std::uintptr_t, std::uintptr_t>> runs;
@@ -1279,6 +1283,10 @@ public:
         return true;
     }
 
+    bool Trapping() const {
+        return _trapping.load(std::memory_order_acquire);
+    }
+
     void ReadTraps(std::uintptr_t begin, std::uintptr_t end, void (*trapped)(void*, std::uintptr_t, std::uintptr_t), void* context) {
         if (!_available || end <= begin || !_trapping.load(std::memory_order_acquire)) return;
         std::vector<std::pair<std::uintptr_t, std::uintptr_t>> runs;
@@ -1836,6 +1844,10 @@ public:
 
     void SetBypass(bool (*bypass)()) {
         _bypass.store(bypass, std::memory_order_release);
+    }
+
+    bool Trapping() const {
+        return _trapping.load(std::memory_order_acquire);
     }
 
     void Trapped(std::uintptr_t begin, std::uintptr_t end, void (*trapped)(void*, std::uintptr_t, std::uintptr_t), void* context) {
@@ -2431,6 +2443,16 @@ bool GuestWriteWatchTrapReads_nid_postfix(std::uintptr_t address, std::size_t by
 #else
     static_cast<void>(address);
     static_cast<void>(bytes);
+    return false;
+#endif
+}
+
+bool GuestWriteWatchReadTrapsSet_nid_postfix() {
+#if defined(__APPLE__)
+    return Watch::Get().Trapping();
+#elif defined(APS5_LINUX_READ_TRAPS) || defined(APS5_WINDOWS_READ_TRAPS)
+    return ReadTraps::Get().Trapping();
+#else
     return false;
 #endif
 }
