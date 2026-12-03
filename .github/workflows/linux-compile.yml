@@ -35,8 +35,9 @@ jobs:
             echo "ref=$(git rev-parse HEAD^1)" >> "$GITHUB_OUTPUT"
           else
             git fetch --quiet --depth=200 https://github.com/boykopovar/AnyPS5 main
-            git fetch --quiet --deepen=200
-            echo "ref=$(git merge-base FETCH_HEAD HEAD)" >> "$GITHUB_OUTPUT"
+            upstream=$(git rev-parse FETCH_HEAD)
+            git fetch --quiet --deepen=200 origin "$GITHUB_SHA"
+            echo "ref=$(git merge-base "$upstream" HEAD)" >> "$GITHUB_OUTPUT"
           fi
       - id: submodules
         name: Key the submodules on their commits
@@ -63,5 +64,7 @@ jobs:
           key: ffmpeg-linux-compile-${{ runner.os }}-${{ steps.submodules.outputs.ffmpeg }}
       - name: Configure
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++
+      - name: Generate the headers the build writes
+        run: ninja -C build $(ninja -C build -t targets all | sed -n 's/^\([^:]*\.h\): .*/\1/p')
       - name: Compile the changed translation units
         run: python3 tools/check_compile.py --build build --base "${{ steps.base.outputs.ref }}" --jobs 4
