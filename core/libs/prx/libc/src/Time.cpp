@@ -982,3 +982,4 @@ int APS5_VABI asctime_s_nid_postfix(char* buffer, std::size_t size, const GuestT
 }
 
 }
+
