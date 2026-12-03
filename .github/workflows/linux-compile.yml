@@ -64,8 +64,18 @@ jobs:
           key: ffmpeg-linux-compile-${{ runner.os }}-${{ steps.submodules.outputs.ffmpeg }}
       - name: Configure
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++
-      - name: Generate the headers the build writes
+      - name: Compile the changed translation units with their prerequisites
         run: |
-          ninja -C build $(ninja -C build -t targets all | sed -n 's/^\([^:]*\.h\): .*/\1/p')
-      - name: Compile the changed translation units
-        run: python3 tools/check_compile.py --build build --base "${{ steps.base.outputs.ref }}" --jobs 4
+          git diff --name-only --diff-filter=d "${{ steps.base.outputs.ref }}" HEAD -- '*.c' '*.cc' '*.cpp' '*.cxx' > changed.txt
+          ninja -C build -t compdb -x > compdb.json
+          python3 - <<'PY' > objects.txt
+          import json, os
+          root = os.getcwd()
+          changed = {os.path.join(root, line.strip()) for line in open("changed.txt") if line.strip()}
+          for entry in json.load(open("compdb.json")):
+              source = os.path.normpath(os.path.join(entry["directory"], entry["file"]))
+              if source in changed and "output" in entry:
+                  print(entry["output"])
+          PY
+          cat changed.txt objects.txt
+          if [ -s objects.txt ]; then ninja -C build -k 0 $(cat objects.txt); else echo "no changed translation unit"; fi
