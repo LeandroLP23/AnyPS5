@@ -9423,4 +9423,3 @@ VkImageView StorageTexture::View() const {
 }
 
 }
-
