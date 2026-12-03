@@ -2155,7 +2155,7 @@ void stampWrittenRun(void* context, std::uintptr_t begin, std::uintptr_t end) {
         for (auto block = tracker.blockOf(begin); block <= tracker.blockOf(end - 1); ++block) tracker.stamp(block, generation, runs.kind);
     }
 #ifndef _WIN32
-    collectDirtyRuns.fetch_add(1, std::memory_order_relaxed);
+    collectDirtyRunz.fetch_add(1, std::memory_order_relaxed);
 #endif
 }
 
