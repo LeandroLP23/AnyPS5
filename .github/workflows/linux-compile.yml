@@ -65,6 +65,7 @@ jobs:
       - name: Configure
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++
       - name: Generate the headers the build writes
-        run: ninja -C build $(ninja -C build -t targets all | sed -n 's/^\([^:]*\.h\): .*/\1/p')
+        run: |
+          ninja -C build $(ninja -C build -t targets all | sed -n 's/^\([^:]*\.h\): .*/\1/p')
       - name: Compile the changed translation units
         run: python3 tools/check_compile.py --build build --base "${{ steps.base.outputs.ref }}" --jobs 4
