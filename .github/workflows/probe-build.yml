@@ -1,0 +1,18 @@
+name: Probe build
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+concurrency:
+  group: probe-${{ github.event_name }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  running:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - run: sleep 900
+  queued:
+    runs-on: [self-hosted, no-such-runner-label]
+    timeout-minutes: 20
+    steps:
+      - run: echo never
